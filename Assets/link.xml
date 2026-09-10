@@ -1,0 +1,31 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<!--
+  link.xml — Unity Managed Stripping Korumaları
+  WebGL build'de Medium stripping seviyesi ile yanlışlıkla silinen
+  sınıfları bu dosya aracılığıyla koruyoruz.
+-->
+<linker>
+  <!-- Save sistemi: JsonUtility ile serialize edilen veri sınıfları -->
+  <assembly fullname="Assembly-CSharp">
+    <type fullname="SaveData" preserve="all"/>
+    <type fullname="FruitSaveData" preserve="all"/>
+    <type fullname="HarvestZoneSaveData" preserve="all"/>
+    <type fullname="UnlockZoneSaveData" preserve="all"/>
+    <type fullname="UpgradeEntrySaveData" preserve="all"/>
+  </assembly>
+
+  <!-- DOTween: reflection ile calisir, stripping'ten korunmali -->
+  <assembly fullname="DOTween" preserve="all"/>
+  <assembly fullname="DOTweenPro" preserve="all"/>
+
+  <!-- Unity temel siniflar: JsonUtility icin gerekli -->
+  <assembly fullname="UnityEngine">
+    <type fullname="UnityEngine.JsonUtility" preserve="all"/>
+  </assembly>
+
+  <!-- TextMeshPro: runtime font ve material erisimi -->
+  <assembly fullname="Unity.TextMeshPro" preserve="all"/>
+
+  <!-- Cinemachine: reflection ile kamera ayarlari -->
+  <assembly fullname="Cinemachine" preserve="all"/>
+</linker>
