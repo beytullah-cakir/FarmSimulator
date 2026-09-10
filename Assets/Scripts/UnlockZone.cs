@@ -27,6 +27,7 @@ public class UnlockZone : MonoBehaviour, ISaveable
     private PlayerController activePlayer;
     private bool isPlayerInside = false;
     private bool isLoadedAsUnlocked = false;
+    private bool isUnlocking;
 
     private void Awake()
     {
@@ -46,17 +47,21 @@ public class UnlockZone : MonoBehaviour, ISaveable
 
     private void OnTriggerEnter(Collider other)
     {
+        if (isUnlocking) return;
         PlayerController player = other.GetComponentInParent<PlayerController>();
         if (player == null) return;
 
         activePlayer = player;
         isPlayerInside = true;
         UpdateCostUI();
-        transferCoroutine = StartCoroutine(TransferMoneyRoutine());
+        if (transferCoroutine == null)
+            transferCoroutine = StartCoroutine(TransferMoneyRoutine());
     }
 
     private void OnTriggerExit(Collider other)
     {
+        // Gecis tamamlanana kadar girisi kapatilan oyuncuyu sakla.
+        if (isUnlocking) return;
         PlayerController player = other.GetComponentInParent<PlayerController>();
         if (player == null || activePlayer != player) return;
 
@@ -134,7 +139,7 @@ public class UnlockZone : MonoBehaviour, ISaveable
     private void UpdateCostUI()
     {
         int remainingCost = Mathf.Max(0, requiredMoney - currentInvestedMoney);
-        float fillAmount = (float)currentInvestedMoney / requiredMoney;
+        float fillAmount = requiredMoney > 0 ? (float)currentInvestedMoney / requiredMoney : 1f;
 
         if (UIManager.Instance != null)
             UIManager.Instance.UpdateUnlockUI(fruitToUnlock, remainingCost, fillAmount);
@@ -142,6 +147,8 @@ public class UnlockZone : MonoBehaviour, ISaveable
 
     private void UnlockArea()
     {
+        if (isUnlocking) return;
+        isUnlocking = true;
         overheadCanvas.enabled = false;
         GameManager.Instance.SetFruitActive(fruitToUnlock, true);
 

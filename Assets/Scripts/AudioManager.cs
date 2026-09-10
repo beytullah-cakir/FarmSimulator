@@ -33,18 +33,14 @@ public class AudioManager : MonoBehaviour
             sfxSource = gameObject.AddComponent<AudioSource>();
             sfxSource.playOnAwake = false;
         }
-    }
-
-    private void Start()
-    {
-        sfxVolume = PlayerPrefs.GetFloat(SFX_VOLUME_KEY, 1f);
+        sfxVolume = Mathf.Clamp01(PlayerPrefs.GetFloat(SFX_VOLUME_KEY, 1f));
         ApplyVolumes();
     }
 
     public void PlaySFX(AudioClip clip)
     {
         if (clip == null || sfxSource == null) return;
-        sfxSource.PlayOneShot(clip, sfxVolume);
+        sfxSource.PlayOneShot(clip);
     }
 
     public void SetSFXVolume(float volume)

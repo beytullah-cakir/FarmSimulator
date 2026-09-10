@@ -42,7 +42,8 @@ public class HarvestZone : MonoBehaviour
                 targetTrees[i].gameObject.SetActive(false);
         }
 
-        FruitData fruit = targetTrees[0]?.FruitData;
+        FruitData fruit = targetTrees.Count > 0 && targetTrees[0] != null
+            ? targetTrees[0].FruitData : null;
         if (fruit != null)
         {
             foreach (Prop tree in targetTrees)
@@ -135,8 +136,10 @@ public class HarvestZone : MonoBehaviour
 
                     if (harvested > 0)
                     {
-                        GameObject visualApple = Instantiate(nextTree.FruitData.FruitPrefab,
-                            nextTree.transform.position + Vector3.up * 2f, Quaternion.identity);
+                        GameObject visualApple = null;
+                        if (nextTree.FruitData.FruitPrefab != null)
+                            visualApple = Instantiate(nextTree.FruitData.FruitPrefab,
+                                nextTree.transform.position + Vector3.up * 2f, Quaternion.identity);
 
                         if (visualApple != null)
                             StartCoroutine(AnimateAppleFly(visualApple, activeInventory, nextTree.FruitData));
@@ -161,7 +164,8 @@ public class HarvestZone : MonoBehaviour
     {
         for (int i = 0; i < targetTrees.Count; i++)
         {
-            if (targetTrees[i] != null && targetTrees[i].gameObject.activeInHierarchy && targetTrees[i].CurrentAmount > 0)
+            if (targetTrees[i] != null && targetTrees[i].FruitData != null &&
+                targetTrees[i].gameObject.activeInHierarchy && targetTrees[i].CurrentAmount > 0)
                 return targetTrees[i];
         }
         return null;

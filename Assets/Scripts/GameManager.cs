@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 using TMPro;
-using Unity.Services.Core;
 
 public class GameManager : MonoBehaviour
 {
@@ -17,7 +16,6 @@ public class GameManager : MonoBehaviour
     }
 
     [SerializeField] private List<FruitActivationSetting> fruitSettings = new();
-    [SerializeField] private string appKey = "YOUR_APP_KEY";
     [SerializeField] private Slider incomeBoostSlider;
     [SerializeField] private TextMeshProUGUI incomeBoostTimerText;
 
@@ -159,7 +157,8 @@ public class GameManager : MonoBehaviour
         List<FruitData> activeFruits = new List<FruitData>();
         foreach (var setting in fruitSettings)
         {
-            if (setting.isActive) activeFruits.Add(setting.fruit);
+            if (setting != null && setting.isActive && setting.fruit != null)
+                activeFruits.Add(setting.fruit);
         }
         return activeFruits;
     }

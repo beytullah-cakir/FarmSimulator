@@ -11,7 +11,9 @@ public class SaveManager : MonoBehaviour
 
     private const string SAVE_FILE_NAME = "savegame.json";
 
-    private bool hasSaved = false; // Tekrar eden kaydi onler
+    private bool savePending;
+    private bool isLoading;
+    private GameManager subscribedGameManager;
 
     private void Awake()
     {
@@ -32,19 +34,37 @@ public class SaveManager : MonoBehaviour
             StartCoroutine(AutoSaveRoutine());
 
         // Para her degistiginde kaydet
-        if (GameManager.Instance != null)
-            GameManager.Instance.OnMoneyChanged += OnMoneyChangedSave;
+        BindGameManager();
     }
 
     private void OnDestroy()
     {
-        if (GameManager.Instance != null)
-            GameManager.Instance.OnMoneyChanged -= OnMoneyChangedSave;
+        if (subscribedGameManager != null)
+            subscribedGameManager.OnMoneyChanged -= OnMoneyChangedSave;
+        if (Instance == this) Instance = null;
+    }
+
+    private void BindGameManager()
+    {
+        if (subscribedGameManager == GameManager.Instance) return;
+        if (subscribedGameManager != null)
+            subscribedGameManager.OnMoneyChanged -= OnMoneyChangedSave;
+        subscribedGameManager = GameManager.Instance;
+        if (subscribedGameManager != null)
+            subscribedGameManager.OnMoneyChanged += OnMoneyChangedSave;
+    }
+
+    private void LateUpdate()
+    {
+        BindGameManager();
+        // Para bildirimi satin alinan nesne/guncelleme uygulanmadan gelir.
+        // Ayni karedeki islemleri tamamlandiktan sonra tek kayitta topla.
+        if (savePending) SaveGame();
     }
 
     private void OnMoneyChangedSave(int newAmount)
     {
-        SaveGame();
+        if (!isLoading) savePending = true;
     }
 
     private void OnApplicationPause(bool pauseStatus)
@@ -52,7 +72,6 @@ public class SaveManager : MonoBehaviour
         // Mobilde arka plana geçince kaydet
         if (pauseStatus)
         {
-            hasSaved = false;
             SaveGame();
         }
     }
@@ -62,19 +81,19 @@ public class SaveManager : MonoBehaviour
         // Odak kaybedilince kaydet (masaüstü çıkış, alt+tab vb.)
         if (!hasFocus)
         {
-            hasSaved = false;
             SaveGame();
         }
     }
 
     private void OnApplicationQuit()
     {
-        hasSaved = false;
         SaveGame();
     }
 
     public void SaveGame()
     {
+        if (Instance != this || isLoading || GameManager.Instance == null) return;
+        savePending = false;
         SaveData data = CollectSaveData();
         data.saveDate = System.DateTime.Now.ToString("yyyy-MM-ddTHH:mm:ss");
 
@@ -99,6 +118,7 @@ public class SaveManager : MonoBehaviour
 
         try
         {
+            isLoading = true;
             string json = File.ReadAllText(path);
             SaveData data = JsonUtility.FromJson<SaveData>(json);
             if (data != null) ApplySaveData(data);
@@ -106,6 +126,10 @@ public class SaveManager : MonoBehaviour
         catch (System.Exception e)
         {
             Debug.LogError($"[SaveManager] Load error: {e.Message}");
+        }
+        finally
+        {
+            isLoading = false;
         }
     }
 

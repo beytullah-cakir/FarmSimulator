@@ -146,7 +146,7 @@ public class CustomerQueueManager : MonoBehaviour
                 continue;
 
             Customer currentCustomer = activeController.GetCustomerData();
-            var orderSnapshot = new Dictionary<FruitData, int>(currentCustomer.GetOrder());
+            var orderSnapshot = currentCustomer.GetOrder();
 
             foreach (var entry in orderSnapshot)
             {

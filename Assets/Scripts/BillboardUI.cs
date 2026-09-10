@@ -10,7 +10,10 @@ public class BillboardUI : MonoBehaviour
 
     public void MainCode()
     {
-        Vector3 cameraDirection = Camera.main.transform.forward;
-        targetTransform.rotation = Quaternion.LookRotation(cameraDirection, Camera.main.transform.up);
+        Camera mainCamera = Camera.main;
+        if (mainCamera == null) return;
+
+        if (targetTransform == null) targetTransform = transform;
+        targetTransform.rotation = mainCamera.transform.rotation;
     }
 }

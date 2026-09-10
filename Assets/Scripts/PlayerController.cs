@@ -42,6 +42,8 @@ public class PlayerController : MonoBehaviour
     private void OnEnable() => playerInputActions.Enable();
     private void OnDisable() => playerInputActions.Disable();
 
+    private void OnDestroy() => playerInputActions?.Dispose();
+
     private void Update()
     {
         Vector2 inputVector = playerInputActions.Player.Move.ReadValue<Vector2>();

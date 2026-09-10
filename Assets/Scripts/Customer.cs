@@ -14,7 +14,6 @@ public class Customer : MonoBehaviour
     private List<FruitOrder> activeOrders = new List<FruitOrder>();
     private Dictionary<FruitData, FruitUIElement> fruitUIElements = new Dictionary<FruitData, FruitUIElement>();
     private int totalOrderPrice;
-    private BillboardUI billboard;
 
     public bool IsOrderSatisfied
     {
@@ -31,8 +30,8 @@ public class Customer : MonoBehaviour
 
     private void Awake()
     {
-        billboard = overheadCanvas.GetComponent<BillboardUI>();
-        uiParentContainer = overheadCanvas.GetComponent<RectTransform>();
+        if (overheadCanvas != null)
+            uiParentContainer = overheadCanvas.GetComponent<RectTransform>();
     }
 
     private void Start()
@@ -41,14 +40,14 @@ public class Customer : MonoBehaviour
             overheadCanvas.gameObject.SetActive(false);
     }
 
-    void LateUpdate() => billboard.MainCode();
-
     public void GenerateRandomOrder()
     {
         activeOrders.Clear();
         totalOrderPrice = 0;
         List<FruitData> activeFruits = GameManager.Instance.GetActiveFruits();
-        int typesToRequest = Random.Range(minFruitTypes, activeFruits.Count + 1);
+        int maxTypes = Mathf.Clamp(maxFruitTypes, 0, activeFruits.Count);
+        int minTypes = Mathf.Clamp(minFruitTypes, 0, maxTypes);
+        int typesToRequest = Random.Range(minTypes, maxTypes + 1);
 
         List<FruitData> shuffled = new List<FruitData>(activeFruits);
         for (int i = shuffled.Count - 1; i > 0; i--)
@@ -70,15 +69,15 @@ public class Customer : MonoBehaviour
 
     private void SetupRequestUI()
     {
-        if (activeOrders.Count == 0 || overheadCanvas == null) return;
-
-        overheadCanvas.gameObject.SetActive(true);
-
         foreach (var ui in fruitUIElements.Values)
         {
             if (ui != null) Destroy(ui.gameObject);
         }
         fruitUIElements.Clear();
+
+        if (overheadCanvas == null) return;
+        overheadCanvas.gameObject.SetActive(activeOrders.Count > 0);
+        if (activeOrders.Count == 0) return;
 
         foreach (var o in activeOrders)
         {

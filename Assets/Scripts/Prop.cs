@@ -23,7 +23,7 @@ public class Prop : MonoBehaviour
 
     private void Awake()
     {
-        currentPrice = fruitData.BasePrice;
+        if (fruitData != null) currentPrice = fruitData.BasePrice;
         if (currentAmount == 0 && maxAmount > 0)
             currentAmount = maxAmount;
     }
@@ -37,7 +37,7 @@ public class Prop : MonoBehaviour
 
     public int Harvest(int amountToHarvest)
     {
-        if (isRegenerating) return 0;
+        if (isRegenerating || amountToHarvest <= 0) return 0;
 
         int harvested = Mathf.Min(amountToHarvest, currentAmount);
         currentAmount -= harvested;
@@ -48,7 +48,11 @@ public class Prop : MonoBehaviour
         return harvested;
     }
 
-    public void Regrow(int amountToRegrow) => currentAmount = Mathf.Min(currentAmount + amountToRegrow, maxAmount);
+    public void Regrow(int amountToRegrow)
+    {
+        if (amountToRegrow <= 0) return;
+        currentAmount = Mathf.Min(currentAmount + amountToRegrow, maxAmount);
+    }
 
     public void UpdatePrice(int newPrice) => currentPrice = newPrice;
 

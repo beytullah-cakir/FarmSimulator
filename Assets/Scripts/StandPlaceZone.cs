@@ -64,9 +64,9 @@ public class StandPlaceZone : MonoBehaviour
 
     private IEnumerator PlaceRoutine()
     {
-        while (activeInventory != null)
+        while (activeInventory != null && standInventory != null)
         {
-            int currentSpaceAvailable = (standInventory != null && standInventory.UnlimitedCapacity) 
+            int currentSpaceAvailable = standInventory.UnlimitedCapacity
                 ? int.MaxValue 
                 : (standInventory.MaxCapacity - standInventory.CurrentCount - reservedPlaceCount);
 
