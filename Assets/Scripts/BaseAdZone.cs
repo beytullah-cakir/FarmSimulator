@@ -28,6 +28,7 @@ public abstract class BaseAdZone : MonoBehaviour
     protected float currentFill    = 0f;
 
     private Coroutine fillCoroutine;
+    private bool rewardGranted;
 
     // ─── Unity lifecycle ─────────────────────────────────────────────────────
 
@@ -112,12 +113,13 @@ public abstract class BaseAdZone : MonoBehaviour
 
         if (RewardedAdsManager.Instance != null)
         {
-            RewardedAdsManager.Instance.ShowRewarded(OnAdRewarded, OnAdClosed);
+            rewardGranted = false;
+            RewardedAdsManager.Instance.OfferRewarded(
+                descriptionText != null ? descriptionText.text : "Bonus ödül", OnAdRewarded, OnAdClosed);
         }
         else
         {
-            Debug.LogWarning($"[{GetType().Name}] RewardedAdsManager bulunamadi – test modu.");
-            OnAdRewarded();
+            Debug.LogWarning($"[{GetType().Name}] Reklam servisi bulunamadi.");
             OnAdClosed();
         }
     }
@@ -126,11 +128,22 @@ public abstract class BaseAdZone : MonoBehaviour
 
     private void OnAdRewarded()
     {
+        if (this == null || rewardGranted) return;
+        rewardGranted = true;
         Debug.Log($"[{GetType().Name}] Reklam izlendi, odul veriliyor.");
         GrantReward();
     }
 
-    private void OnAdClosed() => Destroy(gameObject);
+    private void OnAdClosed()
+    {
+        if (this == null) return;
+        if (rewardGranted) { Destroy(gameObject); return; }
+        isAdShowing = false;
+        ResetSlider();
+        // Retry only after leaving and re-entering, never automatically.
+        if (RewardedAdsManager.Instance != null && RewardedAdsManager.Instance.AdsDisabled)
+            gameObject.SetActive(false);
+    }
 
     // ─── Abstract & Virtual API ──────────────────────────────────────────────
 

@@ -4,3 +4,15 @@ rmcp_client = true
 
 [mcp_servers.kitwright]
 url = "http://127.0.0.1:8765/p/0aac6715/"
+
+[mcp_servers.kitwright.tools.execute_code]
+approval_mode = "approve"
+
+[mcp_servers.kitwright.tools.request_recompile]
+approval_mode = "approve"
+
+[mcp_servers.kitwright.tools.enter_play_mode]
+approval_mode = "approve"
+
+[mcp_servers.kitwright.tools.exit_play_mode]
+approval_mode = "approve"
