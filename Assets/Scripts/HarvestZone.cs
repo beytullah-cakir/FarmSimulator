@@ -11,8 +11,22 @@ public class HarvestZone : MonoBehaviour
     private PlayerInventory activeInventory;
     private Coroutine harvestCoroutine;
     private int reservedSpace = 0;
+    private bool treeCountRestored;
 
     public List<Prop> TargetTrees => targetTrees;
+
+    /// <summary>
+    /// Kayittan gelen agac sayisini uygular. Bolge sonradan acilirsa Start bu durumu sifirlamaz.
+    /// </summary>
+    public void RestoreActiveTreeCount(int activeCount)
+    {
+        treeCountRestored = true;
+        for (int i = 0; i < targetTrees.Count; i++)
+        {
+            if (targetTrees[i] != null)
+                targetTrees[i].gameObject.SetActive(i < activeCount);
+        }
+    }
 
     private void Start()
     {
@@ -23,7 +37,8 @@ public class HarvestZone : MonoBehaviour
             {
                 foreach (Transform child in transform)
                 {
-                    if (child.name.ToLower().Contains("upgrade") || child.name.ToLower().Contains("button"))
+                    if (child.name.IndexOf("upgrade", System.StringComparison.OrdinalIgnoreCase) >= 0 ||
+                        child.name.IndexOf("button", System.StringComparison.OrdinalIgnoreCase) >= 0)
                     {
                         upgradeButtonObject = child.gameObject;
                         break;
@@ -36,7 +51,7 @@ public class HarvestZone : MonoBehaviour
             }
         }
 
-        for (int i = 1; i < targetTrees.Count; i++)
+        for (int i = 1; !treeCountRestored && i < targetTrees.Count; i++)
         {
             if (targetTrees[i] != null)
                 targetTrees[i].gameObject.SetActive(false);
@@ -94,18 +109,25 @@ public class HarvestZone : MonoBehaviour
     private void OnTriggerExit(Collider other)
     {
         PlayerInventory inventory = other.GetComponentInParent<PlayerInventory>();
-        if (activeInventory != inventory) return;
+        // Oyuncu olmayan collider'lar (null) bos bolgenin secimini silmemeli.
+        if (inventory == null || activeInventory != inventory) return;
 
         activeInventory = null;
 
-        if (UIManager.Instance != null)
-            UIManager.Instance.SetActiveHarvestZone(null);
+        // Oyuncu bu arada baska bir bolgeye girdiyse onun secimine dokunma.
+        UpgradeManager.UpgradeEntry activeEntry =
+            UpgradeManager.Instance != null ? UpgradeManager.Instance.GetActiveEntry() : null;
+        if (activeEntry == null || activeEntry.harvestZone == this)
+        {
+            if (UIManager.Instance != null)
+                UIManager.Instance.SetActiveHarvestZone(null);
 
-        if (UpgradeManager.Instance != null)
-            UpgradeManager.Instance.SetActiveEntry(null);
+            if (UpgradeManager.Instance != null)
+                UpgradeManager.Instance.SetActiveEntry(null);
 
-        if (upgradeButtonObject != null)
-            upgradeButtonObject.SetActive(false);
+            if (upgradeButtonObject != null)
+                upgradeButtonObject.SetActive(false);
+        }
 
         if (harvestCoroutine != null)
         {
@@ -116,12 +138,14 @@ public class HarvestZone : MonoBehaviour
 
     private IEnumerator HarvestRoutine()
     {
+        WaitForSeconds wait = new WaitForSeconds(harvestInterval);
+        PlayerController player = activeInventory != null ? activeInventory.GetComponent<PlayerController>() : null;
+
         while (activeInventory != null)
         {
-            PlayerController player = activeInventory.GetComponent<PlayerController>();
             if (player != null && !player.enabled)
             {
-                yield return new WaitForSeconds(harvestInterval);
+                yield return wait;
                 continue;
             }
 
@@ -156,7 +180,7 @@ public class HarvestZone : MonoBehaviour
                 }
             }
 
-            yield return new WaitForSeconds(harvestInterval);
+            yield return wait;
         }
     }
 
@@ -180,8 +204,15 @@ public class HarvestZone : MonoBehaviour
 
         while (elapsed < duration)
         {
+            if (appleObj == null || inventory == null)
+            {
+                if (appleObj != null) Destroy(appleObj);
+                reservedSpace = Mathf.Max(0, reservedSpace - 1);
+                yield break;
+            }
+
             elapsed += Time.deltaTime;
-            float t = elapsed / duration;
+            float t = Mathf.Clamp01(elapsed / duration);
 
             Vector3 targetPos = inventory.transform.position + Vector3.up * 1f;
             Vector3 currentPos = Vector3.Lerp(startPos, targetPos, t);

@@ -1,6 +1,7 @@
 {
     "platforms": [
-        "codex"
+        "codex",
+        "claude"
     ],
     "skillVersions": [
         {

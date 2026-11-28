@@ -1,8 +1,23 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 
 public static class FormatUtility
 {
+    private static readonly Dictionary<int, string> secondLabels = new Dictionary<int, string>();
+
+    /// <summary>"12s" bicimi. Her kare cagrilan sayaclar string uretmesin diye onbelleklenir.</summary>
+    public static string FormatSeconds(float seconds)
+    {
+        int whole = (int)Math.Ceiling(Math.Max(0f, seconds));
+        if (!secondLabels.TryGetValue(whole, out string label))
+        {
+            label = whole.ToString(CultureInfo.InvariantCulture) + "s";
+            secondLabels[whole] = label;
+        }
+        return label;
+    }
+
     public static string FormatNumber(int value)
     {
         bool isNegative = value < 0;

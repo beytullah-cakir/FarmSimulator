@@ -10,11 +10,28 @@ public class FruitData : ScriptableObject
     [SerializeField] private float regrowthDuration = 10f;
 
     public string FruitName => fruitName;
-    public int BasePrice => basePrice;
+    public int BasePrice => runtimeBasePrice;
     public GameObject FruitPrefab => fruitPrefab;
     public Sprite FruitIcon => fruitIcon;
-    public float RegrowthDuration => regrowthDuration;
+    public float RegrowthDuration => runtimeRegrowthDuration;
 
-    public void SetBasePrice(int price) => basePrice = price;
-    public void SetRegrowthDuration(float duration) => regrowthDuration = duration;
+    // Oyun icindeki yukseltmeler asset dosyasina yazilmasin diye ayri tutulur.
+    [System.NonSerialized] private int runtimeBasePrice;
+    [System.NonSerialized] private float runtimeRegrowthDuration;
+
+    private void OnEnable() => ResetRuntimeValues();
+
+#if UNITY_EDITOR
+    private void OnValidate() => ResetRuntimeValues();
+#endif
+
+    /// <summary>Calisma zamani degerlerini asset'teki baslangic degerlerine dondurur.</summary>
+    public void ResetRuntimeValues()
+    {
+        runtimeBasePrice = basePrice;
+        runtimeRegrowthDuration = regrowthDuration;
+    }
+
+    public void SetBasePrice(int price) => runtimeBasePrice = price;
+    public void SetRegrowthDuration(float duration) => runtimeRegrowthDuration = duration;
 }

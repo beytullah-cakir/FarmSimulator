@@ -4,6 +4,8 @@ using UnityEngine;
 using UnityEngine.UI;
 using TMPro;
 
+// Diger script'lerin Awake'i meyve degerlerini okumadan once calismali.
+[DefaultExecutionOrder(-100)]
 public class GameManager : MonoBehaviour
 {
     public static GameManager Instance { get; private set; }
@@ -65,7 +67,23 @@ public class GameManager : MonoBehaviour
     }
     // ─────────────────────────────────────────────────────────────────────────
 
-    private void Awake() => Instance = this;
+    private void Awake()
+    {
+        Instance = this;
+
+        // Domain reload kapaliyken onceki oyunun yukseltmeleri bellekte kalir.
+        foreach (var setting in fruitSettings)
+        {
+            if (setting != null && setting.fruit != null) setting.fruit.ResetRuntimeValues();
+        }
+    }
+
+    private void OnDestroy()
+    {
+        if (Instance != this) return;
+        Instance = null;
+        if (IsPaused) Time.timeScale = 1f;
+    }
 
     private void Start()
     {
@@ -76,8 +94,21 @@ public class GameManager : MonoBehaviour
     public void AddMoney(int amount)
     {
         if (amount <= 0) return;
-        playerMoney += amount;
+        playerMoney = (int)System.Math.Min((long)playerMoney + amount, int.MaxValue);
         OnMoneyChanged?.Invoke(playerMoney);
+    }
+
+    /// <summary>
+    /// Parayi ekler ve kazanildigi noktadan UI'a ucan coinlerle gosterir.
+    /// </summary>
+    public void AddMoney(int amount, Vector3 worldSource)
+    {
+        int gained = Mathf.Min(amount, int.MaxValue - playerMoney);
+
+        // Once efekt: sayac, coinler varana kadar eski degerde kalir.
+        if (gained > 0 && UIManager.Instance != null) UIManager.Instance.PlayMoneyGain(worldSource, gained);
+
+        AddMoney(amount);
     }
 
     public bool RemoveMoney(int amount)
@@ -111,25 +142,22 @@ public class GameManager : MonoBehaviour
         IncomeMultiplier = multiplier;
         Debug.Log($"[GameManager] Gelir carpani aktif: {multiplier}x ({duration}s)");
 
+        if (incomeBoostSlider != null)
+        {
+            incomeBoostSlider.gameObject.SetActive(true);
+            incomeBoostSlider.minValue = 0f;
+            incomeBoostSlider.maxValue = 1f;
+        }
+
+        if (incomeBoostTimerText != null) incomeBoostTimerText.gameObject.SetActive(true);
+
         float remaining = duration;
         while (remaining > 0f)
         {
             remaining -= Time.deltaTime;
-            float fill = Mathf.Clamp01(remaining / duration);
 
-            if (incomeBoostSlider != null)
-            {
-                incomeBoostSlider.gameObject.SetActive(true);
-                incomeBoostSlider.minValue = 0f;
-                incomeBoostSlider.maxValue = 1f;
-                incomeBoostSlider.value = fill;
-            }
-
-            if (incomeBoostTimerText != null)
-            {
-                incomeBoostTimerText.gameObject.SetActive(true);
-                incomeBoostTimerText.text = $"{Mathf.CeilToInt(remaining)}s";
-            }
+            if (incomeBoostSlider != null) incomeBoostSlider.value = Mathf.Clamp01(remaining / duration);
+            if (incomeBoostTimerText != null) incomeBoostTimerText.text = FormatUtility.FormatSeconds(remaining);
 
             if (UIManager.Instance != null)
             {
@@ -168,7 +196,7 @@ public class GameManager : MonoBehaviour
         List<FruitData> allFruits = new List<FruitData>();
         foreach (var setting in fruitSettings)
         {
-            if (setting.fruit != null)
+            if (setting != null && setting.fruit != null)
                 allFruits.Add(setting.fruit);
         }
         return allFruits;
@@ -179,7 +207,7 @@ public class GameManager : MonoBehaviour
         List<bool> states = new List<bool>();
         foreach (var setting in fruitSettings)
         {
-            if (setting.fruit != null)
+            if (setting != null && setting.fruit != null)
                 states.Add(setting.isActive);
         }
         return states;
@@ -189,7 +217,7 @@ public class GameManager : MonoBehaviour
     {
         foreach (var setting in fruitSettings)
         {
-            if (setting.fruit != null && setting.fruit.FruitName == fruitName)
+            if (setting != null && setting.fruit != null && setting.fruit.FruitName == fruitName)
                 return setting.fruit;
         }
         return null;
@@ -197,7 +225,8 @@ public class GameManager : MonoBehaviour
 
     public void SetFruitActive(FruitData fruit, bool active)
     {
-        FruitActivationSetting setting = fruitSettings.Find(s => s.fruit == fruit);
+        if (fruit == null) return;
+        FruitActivationSetting setting = fruitSettings.Find(s => s != null && s.fruit == fruit);
         if (setting != null) setting.isActive = active;
     }
 

@@ -311,7 +311,7 @@ namespace UnityEditor.Polybrush
                     }
                 }
 
-                mesh.name = k_MeshInstancePrefix + gameObjectAttached.GetInstanceID();
+                mesh.name = GetMeshInstanceName(gameObjectAttached);
             }
 
             polybrushMesh.SetMesh(mesh);
@@ -523,18 +523,37 @@ namespace UnityEditor.Polybrush
 			return gameObjectAttached != null ? gameObjectAttached.GetHashCode() : base.GetHashCode();
 		}
 
-		internal static int GetMeshId(Mesh mesh)
+		internal static string GetMeshInstanceName(GameObject go)
 		{
-			if (mesh == null)
-				return -1;
+			return k_MeshInstancePrefix + EntityId.ToULong(go.GetEntityId());
+		}
 
-			int meshId = -1;
+		/// <summary>
+		/// Returns true if the mesh is an instance managed by Polybrush. meshId is the id of the owning GameObject.
+		/// Meshes named by older Unity versions carry a negative int InstanceID. These can't be mapped to an
+		/// EntityId, so they are reported as managed with no owner (EntityId.None).
+		/// </summary>
+		internal static bool TryGetMeshId(Mesh mesh, out EntityId meshId)
+		{
+			meshId = EntityId.None;
+
+			if (mesh == null)
+				return false;
+
 			string meshName = mesh.name;
 
-			if(!meshName.StartsWith(k_MeshInstancePrefix) || !int.TryParse(meshName.Replace(k_MeshInstancePrefix, ""), out meshId))
-				return meshId;
+			if (!meshName.StartsWith(k_MeshInstancePrefix, StringComparison.Ordinal))
+				return false;
 
-			return meshId;
+			string idString = meshName.Substring(k_MeshInstancePrefix.Length);
+
+			if (ulong.TryParse(idString, out ulong rawId))
+			{
+				meshId = EntityId.FromULong(rawId);
+				return true;
+			}
+
+			return int.TryParse(idString, out _);
 		}
 
 		static bool MeshInstanceMatchesGameObject(Mesh mesh, GameObject go)
@@ -542,11 +561,10 @@ namespace UnityEditor.Polybrush
             if (ProBuilderBridge.IsValidProBuilderMesh(go))
                 return true;
 
-            int gameObjectId = go.GetInstanceID();
-			int meshId = GetMeshId(mesh);
+            EntityId gameObjectId = go.GetEntityId();
 
 			// If the mesh id doesn't parse to an ID it's definitely not an instance
-			if(meshId == -1)
+			if(!TryGetMeshId(mesh, out EntityId meshId))
 				return false;
 
 			// If the mesh id matches the instance id, it's already a scene instance owned by this object. If doesn't match,
@@ -557,9 +575,9 @@ namespace UnityEditor.Polybrush
 				return true;
 
 			// If it is an instance, and the IDs don't match but no existing GameObject claims this mesh, claim it.
-			if (EditorUtility.InstanceIDToObject(meshId) == null)
+			if (EditorUtility.EntityIdToObject(meshId) == null)
 			{
-				mesh.name = k_MeshInstancePrefix + go.GetInstanceID();
+				mesh.name = GetMeshInstanceName(go);
 				return true;
 			}
 

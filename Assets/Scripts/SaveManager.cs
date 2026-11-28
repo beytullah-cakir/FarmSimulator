@@ -10,10 +10,16 @@ public class SaveManager : MonoBehaviour
     [SerializeField] private float autoSaveInterval = 30f; // Her 30 saniyede bir otomatik kayit
 
     private const string SAVE_FILE_NAME = "savegame.json";
+    private const float MIN_SAVE_INTERVAL = 1f; // Para her tikte degisirken diske surekli yazma
 
     private bool savePending;
     private bool isLoading;
+    private bool isReady; // Kayit okunmadan yazilirsa eski ilerleme ezilir
+    private float nextPendingSaveTime;
     private GameManager subscribedGameManager;
+
+    // Acilan bolgeler sahneden silinir; durumlari sonraki kayitlarda kaybolmasin.
+    private readonly Dictionary<string, UnlockZoneSaveData> unlockZoneStates = new Dictionary<string, UnlockZoneSaveData>();
 
     private void Awake()
     {
@@ -29,6 +35,7 @@ public class SaveManager : MonoBehaviour
     private void Start()
     {
         if (HasSave()) LoadGame();
+        isReady = true;
 
         if (autoSaveInterval > 0f)
             StartCoroutine(AutoSaveRoutine());
@@ -59,7 +66,7 @@ public class SaveManager : MonoBehaviour
         BindGameManager();
         // Para bildirimi satin alinan nesne/guncelleme uygulanmadan gelir.
         // Ayni karedeki islemleri tamamlandiktan sonra tek kayitta topla.
-        if (savePending) SaveGame();
+        if (savePending && Time.unscaledTime >= nextPendingSaveTime) SaveGame();
     }
 
     private void OnMoneyChangedSave(int newAmount)
@@ -92,16 +99,18 @@ public class SaveManager : MonoBehaviour
 
     public void SaveGame()
     {
-        if (Instance != this || isLoading || GameManager.Instance == null) return;
+        if (Instance != this || !isReady || isLoading || GameManager.Instance == null) return;
         savePending = false;
-        SaveData data = CollectSaveData();
-        data.saveDate = System.DateTime.Now.ToString("yyyy-MM-ddTHH:mm:ss");
-
-        string json = JsonUtility.ToJson(data, true);
-        string path = GetSavePath();
+        nextPendingSaveTime = Time.unscaledTime + MIN_SAVE_INTERVAL;
 
         try
         {
+            SaveData data = CollectSaveData();
+            data.saveDate = System.DateTime.Now.ToString("yyyy-MM-ddTHH:mm:ss");
+
+            string json = JsonUtility.ToJson(data, true);
+            string path = GetSavePath();
+
             File.WriteAllText(path, json);
             Debug.Log($"[SaveManager] Oyun kaydedildi: {path} ({data.saveDate})");
         }
@@ -126,6 +135,7 @@ public class SaveManager : MonoBehaviour
         catch (System.Exception e)
         {
             Debug.LogError($"[SaveManager] Load error: {e.Message}");
+            BackUpUnreadableSave(path);
         }
         finally
         {
@@ -133,10 +143,24 @@ public class SaveManager : MonoBehaviour
         }
     }
 
+    // Okunamayan kayit bir sonraki otomatik kayitta ezilmesin.
+    private static void BackUpUnreadableSave(string path)
+    {
+        try
+        {
+            File.Copy(path, path + ".corrupt", true);
+        }
+        catch (System.Exception e)
+        {
+            Debug.LogError($"[SaveManager] Yedekleme hatasi: {e.Message}");
+        }
+    }
+
     public void DeleteSave()
     {
         string path = GetSavePath();
         if (File.Exists(path)) File.Delete(path);
+        unlockZoneStates.Clear();
     }
 
     public bool HasSave() => File.Exists(GetSavePath());
@@ -164,7 +188,7 @@ public class SaveManager : MonoBehaviour
             }
         }
 
-        MonoBehaviour[] allBehaviours = FindObjectsByType<MonoBehaviour>(FindObjectsSortMode.None);
+        MonoBehaviour[] allBehaviours = FindObjectsByType<MonoBehaviour>(FindObjectsInactive.Include);
         foreach (MonoBehaviour mb in allBehaviours)
         {
             if (mb is ISaveable saveable)
@@ -172,15 +196,18 @@ public class SaveManager : MonoBehaviour
                 object state = saveable.CaptureState();
 
                 if (state is UnlockZoneSaveData unlockData)
-                    data.unlockZones.Add(unlockData);
+                    unlockZoneStates[unlockData.saveID] = unlockData;
             }
         }
+        data.unlockZones.AddRange(unlockZoneStates.Values);
 
         // Save UpgradeManager
         if (UpgradeManager.Instance != null)
         {
             foreach (var entry in UpgradeManager.Instance.GetAllEntries())
             {
+                if (entry == null || entry.harvestZone == null) continue;
+
                 int activeCount = 0;
                 foreach (var tree in entry.harvestZone.TargetTrees)
                 {
@@ -221,26 +248,35 @@ public class SaveManager : MonoBehaviour
             }
         }
 
-        MonoBehaviour[] allBehaviours = FindObjectsByType<MonoBehaviour>(FindObjectsSortMode.None);
+        unlockZoneStates.Clear();
+        foreach (UnlockZoneSaveData unlockData in data.unlockZones)
+        {
+            if (unlockData != null && !string.IsNullOrEmpty(unlockData.saveID))
+                unlockZoneStates[unlockData.saveID] = unlockData;
+        }
+
+        MonoBehaviour[] allBehaviours = FindObjectsByType<MonoBehaviour>(FindObjectsInactive.Include);
         foreach (MonoBehaviour mb in allBehaviours)
         {
-            if (mb is ISaveable saveable)
-            {
-                string id = saveable.SaveID;
+            if (mb is ISaveable saveable &&
+                unlockZoneStates.TryGetValue(saveable.SaveID, out UnlockZoneSaveData unlockMatch))
+                saveable.RestoreState(unlockMatch);
+        }
 
-                UnlockZoneSaveData unlockMatch = data.unlockZones.Find(u => u.saveID == id);
-                if (unlockMatch != null)
-                    saveable.RestoreState(unlockMatch);
-            }
+        // Inspector'da tanimsiz bolgelerin girdisi ilk giriste olusur; geri yukleme icin simdiden olustur.
+        if (UpgradeManager.Instance != null)
+        {
+            foreach (HarvestZone zone in FindObjectsByType<HarvestZone>(FindObjectsInactive.Include))
+                UpgradeManager.Instance.FindEntryByZone(zone);
         }
 
         // Restore UpgradeManager
         if (UpgradeManager.Instance != null && data.upgradeEntries != null)
         {
+            var entries = UpgradeManager.Instance.GetAllEntries();
             foreach (var savedEntry in data.upgradeEntries)
             {
-                var entries = UpgradeManager.Instance.GetAllEntries();
-                var entry = entries.Find(e => e.entryName == savedEntry.entryName);
+                var entry = entries.Find(e => e.harvestZone != null && e.entryName == savedEntry.entryName);
                 if (entry == null) continue;
 
                 entry.incomeLevel = savedEntry.incomeLevel;
@@ -249,11 +285,7 @@ public class SaveManager : MonoBehaviour
                 entry.speedUpgradeCost = savedEntry.speedUpgradeCost;
                 entry.treePurchaseCost = savedEntry.treePurchaseCost;
 
-                for (int i = 0; i < entry.harvestZone.TargetTrees.Count; i++)
-                {
-                    if (entry.harvestZone.TargetTrees[i] != null)
-                        entry.harvestZone.TargetTrees[i].gameObject.SetActive(i < savedEntry.activeTreeCount);
-                }
+                entry.harvestZone.RestoreActiveTreeCount(savedEntry.activeTreeCount);
 
                 if (entry.harvestZone.TargetTrees.Count > 0 && entry.harvestZone.TargetTrees[0] != null)
                 {

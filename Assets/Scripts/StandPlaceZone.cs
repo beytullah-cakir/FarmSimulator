@@ -64,6 +64,8 @@ public class StandPlaceZone : MonoBehaviour
 
     private IEnumerator PlaceRoutine()
     {
+        WaitForSeconds wait = new WaitForSeconds(placeInterval);
+
         while (activeInventory != null && standInventory != null)
         {
             int currentSpaceAvailable = standInventory.UnlimitedCapacity
@@ -96,7 +98,7 @@ public class StandPlaceZone : MonoBehaviour
                 }
             }
 
-            yield return new WaitForSeconds(placeInterval);
+            yield return wait;
         }
     }
 
@@ -113,14 +115,15 @@ public class StandPlaceZone : MonoBehaviour
 
         while (elapsed < flightDuration)
         {
-            if (fruitObj == null)
+            if (fruitObj == null || standInventory == null)
             {
+                if (fruitObj != null) Destroy(fruitObj);
                 reservedPlaceCount = Mathf.Max(0, reservedPlaceCount - 1);
                 yield break;
             }
 
             elapsed += Time.deltaTime;
-            float t = elapsed / flightDuration;
+            float t = Mathf.Clamp01(elapsed / flightDuration);
 
             Vector3 targetPos = standInventory.transform.position + Vector3.up * 1f;
             Vector3 currentPos = Vector3.Lerp(startPos, targetPos, t);

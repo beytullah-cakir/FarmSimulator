@@ -18,7 +18,7 @@ namespace CrazyGames
         private bool _initialDataCaching;
         private bool _initialNameFilesAsHashes;
         private bool _initialStripEngineCode;
-        private UnityEditor.WebGL.WasmCodeOptimization _initialCodeOptimization;
+        private string _initialCodeOptimization;
         private Il2CppCodeGeneration _initialIl2CppCodeGeneration;
         private bool _initialShowSplashScreen;
         private bool _initialShowUnityLogo;
@@ -26,6 +26,33 @@ namespace CrazyGames
         private bool _initialWebAssemblyTable;
         private bool _initialWebAssemblyBigInt;
         private WebGLTextureSubtarget _initialWebGLTextureSubtarget;
+
+        /// <summary>
+        /// UnityEditor.WebGL.UserBuildSettings.codeOptimization, as the enum value's name.
+        /// Accessed through reflection because that assembly only exists when the Web build module is installed,
+        /// and a compile time reference breaks every editor script of the project when it isn't.
+        /// </summary>
+        private static string CodeOptimization
+        {
+            get => CodeOptimizationProperty?.GetValue(null).ToString() ?? "";
+            set
+            {
+                var property = CodeOptimizationProperty;
+                if (property != null && !string.IsNullOrEmpty(value))
+                {
+                    property.SetValue(null, Enum.Parse(property.PropertyType, value));
+                }
+            }
+        }
+
+#pragma warning disable UAC0005 // CurrentAssemblies does not exist in every Unity 6 version this SDK supports
+        private static System.Reflection.PropertyInfo CodeOptimizationProperty =>
+            AppDomain
+                .CurrentDomain.GetAssemblies()
+                .Select(assembly => assembly.GetType("UnityEditor.WebGL.UserBuildSettings"))
+                .FirstOrDefault(type => type != null)
+                ?.GetProperty("codeOptimization");
+#pragma warning restore UAC0005
 
         public const string SUMMARY_FILE_NAME = "CGReleaseBuildReportSummary-v1.json";
         public const string INTERMEDIATE_BUILD_SUFFIX = "_cg_intermediate_build";
@@ -240,7 +267,7 @@ namespace CrazyGames
             _initialNameFilesAsHashes = PlayerSettings.WebGL.nameFilesAsHashes;
             _initialStripEngineCode = PlayerSettings.stripEngineCode;
             _initialIl2CppCodeGeneration = PlayerSettings.GetIl2CppCodeGeneration(NamedBuildTarget.WebGL);
-            _initialCodeOptimization = UnityEditor.WebGL.UserBuildSettings.codeOptimization;
+            _initialCodeOptimization = CodeOptimization;
             _initialShowSplashScreen = PlayerSettings.SplashScreen.show;
             _initialShowUnityLogo = PlayerSettings.SplashScreen.showUnityLogo;
             _initialWebAssemblyBigInt = PlayerSettings.WebGL.webAssemblyBigInt;
@@ -318,11 +345,11 @@ namespace CrazyGames
             optimizations.Add(new BuildOptimization("stripEngineCode", _initialStripEngineCode.ToString(), "False"));
             PlayerSettings.stripEngineCode = false;
 
-            var buildCodeOptimization = UnityEditor.WebGL.WasmCodeOptimization.BuildTimes;
+            var buildCodeOptimization = "BuildTimes";
             optimizations.Add(
-                new BuildOptimization("codeOptimization", _initialCodeOptimization.ToString(), buildCodeOptimization.ToString())
+                new BuildOptimization("codeOptimization", _initialCodeOptimization, buildCodeOptimization)
             );
-            UnityEditor.WebGL.UserBuildSettings.codeOptimization = buildCodeOptimization;
+            CodeOptimization = buildCodeOptimization;
         }
 
         private void ApplyReleaseSettings(List<BuildOptimization> optimizations)
@@ -362,11 +389,11 @@ namespace CrazyGames
             optimizations.Add(new BuildOptimization("stripEngineCode", _initialStripEngineCode.ToString(), "True"));
             PlayerSettings.stripEngineCode = true;
 
-            var buildCodeOptimization = UnityEditor.WebGL.WasmCodeOptimization.DiskSizeLTO;
+            var buildCodeOptimization = "DiskSizeLTO";
             optimizations.Add(
-                new BuildOptimization("codeOptimization", _initialCodeOptimization.ToString(), buildCodeOptimization.ToString())
+                new BuildOptimization("codeOptimization", _initialCodeOptimization, buildCodeOptimization)
             );
-            UnityEditor.WebGL.UserBuildSettings.codeOptimization = buildCodeOptimization;
+            CodeOptimization = buildCodeOptimization;
 
             optimizations.Add(new BuildOptimization("webAssemblyBigInt", _initialWebAssemblyBigInt.ToString(), "True"));
             PlayerSettings.WebGL.webAssemblyBigInt = true;
@@ -389,7 +416,7 @@ namespace CrazyGames
                 PlayerSettings.WebGL.nameFilesAsHashes = _initialNameFilesAsHashes;
                 PlayerSettings.stripEngineCode = _initialStripEngineCode;
                 PlayerSettings.SetIl2CppCodeGeneration(NamedBuildTarget.WebGL, _initialIl2CppCodeGeneration);
-                UnityEditor.WebGL.UserBuildSettings.codeOptimization = _initialCodeOptimization;
+                CodeOptimization = _initialCodeOptimization;
                 PlayerSettings.SplashScreen.show = _initialShowSplashScreen;
                 PlayerSettings.SplashScreen.showUnityLogo = _initialShowUnityLogo;
                 PlayerSettings.WebGL.webAssemblyBigInt = _initialWebAssemblyBigInt;

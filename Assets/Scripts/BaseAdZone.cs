@@ -90,7 +90,7 @@ public abstract class BaseAdZone : MonoBehaviour
     {
         while (isPlayerInside && currentFill < 1f)
         {
-            currentFill += Time.deltaTime / fillDuration;
+            currentFill += Time.deltaTime / Mathf.Max(0.01f, fillDuration);
             currentFill = Mathf.Clamp01(currentFill);
 
             if (progressSlider != null) progressSlider.value = currentFill;

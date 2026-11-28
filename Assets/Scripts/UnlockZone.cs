@@ -19,7 +19,13 @@ public class UnlockZone : MonoBehaviour, ISaveable
     [SerializeField] private float moneyArcHeight = 3f;
     [SerializeField] private float growAndShrinkDuration = 1f;
 
-    public string SaveID => saveID;
+    private const string DEFAULT_SAVE_ID = "unlock_zone_default";
+
+    // Inspector'da kimlik verilmemis bolgeler ayni kaydi paylasmasin diye meyveye gore ayrilir.
+    public string SaveID =>
+        (string.IsNullOrEmpty(saveID) || saveID == DEFAULT_SAVE_ID) && fruitToUnlock != null
+            ? "unlock_zone_" + fruitToUnlock.FruitName
+            : saveID;
 
     private int currentInvestedMoney = 0;
     private float moneyFlightDuration = 0.4f;
@@ -76,6 +82,8 @@ public class UnlockZone : MonoBehaviour, ISaveable
 
     private IEnumerator TransferMoneyRoutine()
     {
+        WaitForSeconds wait = new WaitForSeconds(transferInterval);
+
         while (isPlayerInside && currentInvestedMoney < requiredMoney)
         {
             int remainingCost = requiredMoney - currentInvestedMoney;
@@ -99,8 +107,10 @@ public class UnlockZone : MonoBehaviour, ISaveable
                 yield break;
             }
 
-            yield return new WaitForSeconds(transferInterval);
+            yield return wait;
         }
+
+        transferCoroutine = null;
     }
 
     private IEnumerator SpawnMoneyProjectile(Vector3 spawnWorldPos)
@@ -122,7 +132,7 @@ public class UnlockZone : MonoBehaviour, ISaveable
             if (moneyObj == null) yield break;
 
             elapsed += Time.deltaTime;
-            float t = elapsed / moneyFlightDuration;
+            float t = Mathf.Clamp01(elapsed / moneyFlightDuration);
 
             Vector3 pos = Vector3.Lerp(startPos, targetPos, t);
             pos.y += Mathf.Sin(t * Mathf.PI) * moneyArcHeight;
@@ -149,10 +159,11 @@ public class UnlockZone : MonoBehaviour, ISaveable
     {
         if (isUnlocking) return;
         isUnlocking = true;
-        overheadCanvas.enabled = false;
+        if (overheadCanvas != null) overheadCanvas.enabled = false;
         GameManager.Instance.SetFruitActive(fruitToUnlock, true);
 
-        Transform targetFocus = objectToActivate.transform.GetChild(0);
+        Transform targetRoot = objectToActivate.transform;
+        Transform targetFocus = targetRoot.childCount > 0 ? targetRoot.GetChild(0) : targetRoot;
         SetCameraTarget(targetFocus);
         activePlayer.SetInputActive(false);
         cutsceneCameraObject.SetActive(true);
@@ -170,7 +181,7 @@ public class UnlockZone : MonoBehaviour, ISaveable
         yield return new WaitForSeconds(cameraBlendDuration);
 
         foreach (Transform child in objectToDeactivate.transform)
-            child.DOScale(Vector3.zero, growAndShrinkDuration).SetEase(Ease.OutCubic);
+            child.DOScale(Vector3.zero, growAndShrinkDuration).SetEase(Ease.OutCubic).SetLink(child.gameObject);
 
         yield return new WaitForSeconds(growAndShrinkDuration);
         Destroy(objectToDeactivate);
@@ -178,19 +189,20 @@ public class UnlockZone : MonoBehaviour, ISaveable
         objectToActivate.SetActive(true);
 
         foreach (Transform child in objectToActivate.transform)
-            child.DOScale(Vector3.one, growAndShrinkDuration).SetEase(Ease.OutCubic);
+            child.DOScale(Vector3.one, growAndShrinkDuration).SetEase(Ease.OutCubic).SetLink(child.gameObject);
 
         yield return new WaitForSeconds(growAndShrinkDuration);
         cutsceneCameraObject.SetActive(false);
 
         yield return new WaitForSeconds(cameraBlendDuration);
-        activePlayer.SetInputActive(true);
+        if (activePlayer != null) activePlayer.SetInputActive(true);
         Destroy(gameObject);
     }
 
     private void SetCameraTarget(Transform target)
     {
         CinemachineCamera comp = cutsceneCameraObject.GetComponent<CinemachineCamera>();
+        if (comp == null) return;
         comp.Follow = target;
         comp.LookAt = target;
     }
@@ -201,9 +213,9 @@ public class UnlockZone : MonoBehaviour, ISaveable
     {
         return new UnlockZoneSaveData
         {
-            saveID = this.saveID,
+            saveID = SaveID,
             currentInvestedMoney = this.currentInvestedMoney,
-            isUnlocked = (currentInvestedMoney >= requiredMoney)
+            isUnlocked = isLoadedAsUnlocked || currentInvestedMoney >= requiredMoney
         };
     }
 
@@ -214,7 +226,11 @@ public class UnlockZone : MonoBehaviour, ISaveable
         currentInvestedMoney = data.currentInvestedMoney;
 
         if (data.isUnlocked || currentInvestedMoney >= requiredMoney)
+        {
             isLoadedAsUnlocked = true;
+            // Start, SaveManager'dan once calismis olabilir; ona guvenmeden ac.
+            InstantUnlock();
+        }
         else
             UpdateCostUI();
     }
@@ -224,7 +240,14 @@ public class UnlockZone : MonoBehaviour, ISaveable
         if (overheadCanvas != null) overheadCanvas.enabled = false;
         if (fruitToUnlock != null) GameManager.Instance.SetFruitActive(fruitToUnlock, true);
         if (objectToDeactivate != null) Destroy(objectToDeactivate);
-        if (objectToActivate != null) objectToActivate.SetActive(true);
+        if (objectToActivate != null)
+        {
+            objectToActivate.SetActive(true);
+
+            // Sahnede 0 olcekle bekleyen cocuklari acilis animasyonunun bitis haline getir.
+            foreach (Transform child in objectToActivate.transform)
+                child.localScale = Vector3.one;
+        }
         Destroy(gameObject);
     }
 

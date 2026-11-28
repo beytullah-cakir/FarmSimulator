@@ -22,12 +22,13 @@ public class CustomerController : MonoBehaviour
     private Vector3 targetDestination;
     private CustomerState currentState = CustomerState.Deactive;
     private System.Action onArrivalCallback;
-    private readonly int walkHash = Animator.StringToHash("Walking");
-    private readonly int runHash = Animator.StringToHash("Running");
+    private static readonly int walkHash = Animator.StringToHash("Walking");
+    private static readonly int runHash = Animator.StringToHash("Running");
 
     private void Awake()
     {
         customer = GetComponent<Customer>();
+        // Bazi prefab'larda alan baska bir prefab'in Animator'unu gosteriyor; her zaman kendi cocugunu kullan.
         animator = GetComponentInChildren<Animator>();
     }
 

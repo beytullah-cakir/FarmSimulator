@@ -163,6 +163,7 @@ public class UpgradeManager : MonoBehaviour
 
     private FruitData GetFruitFromEntry(UpgradeEntry entry)
     {
+        if (entry.harvestZone == null) return null;
         if (entry.harvestZone.TargetTrees.Count > 0 && entry.harvestZone.TargetTrees[0] != null)
             return entry.harvestZone.TargetTrees[0].FruitData;
         return null;

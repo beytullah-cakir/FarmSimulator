@@ -3,6 +3,7 @@ using UnityEngine;
 public class BillboardUI : MonoBehaviour
 {
     private Transform targetTransform;
+    private Transform cameraTransform;
 
     private void Awake() => targetTransform = transform;
 
@@ -10,10 +11,14 @@ public class BillboardUI : MonoBehaviour
 
     public void MainCode()
     {
-        Camera mainCamera = Camera.main;
-        if (mainCamera == null) return;
+        if (cameraTransform == null)
+        {
+            Camera mainCamera = Camera.main;
+            if (mainCamera == null) return;
+            cameraTransform = mainCamera.transform;
+        }
 
         if (targetTransform == null) targetTransform = transform;
-        targetTransform.rotation = mainCamera.transform.rotation;
+        targetTransform.rotation = cameraTransform.rotation;
     }
 }

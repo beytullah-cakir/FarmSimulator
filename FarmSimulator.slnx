@@ -1,8 +1,15 @@
 ﻿<Solution>
   <Project Path="Unity.Polybrush.Editor.csproj" />
+  <Project Path="MCPForUnity.Runtime.csproj" />
+  <Project Path="MCPForUnity.Editor.csproj" />
+  <Project Path="KitWright.Editor.csproj" />
   <Project Path="Unity.Polybrush.csproj" />
+  <Project Path="KitWright.Editor.Tests.csproj" />
   <Project Path="Assembly-CSharp.csproj" />
   <Project Path="Assembly-CSharp-Editor.csproj" />
   <Project Path="CrazyGamesDefineManager.csproj" />
+  <Project Path="KitWright.Editor.InputSystem.Tests.csproj" />
   <Project Path="Assembly-CSharp-firstpass.csproj" />
+  <Project Path="KitWright.Editor.InputSystem.csproj" />
+  <Project Path="KitWright.Editor.Bootstrap.csproj" />
 </Solution>

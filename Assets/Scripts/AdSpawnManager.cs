@@ -17,7 +17,6 @@ public class AdSpawnManager : MonoBehaviour
     public List<GameObject> adPrefabs   = new();
 
     private GameObject currentSpawnedAd;
-    private Coroutine  spawnRoutine;
 
     private void Awake()
     {
@@ -31,29 +30,35 @@ public class AdSpawnManager : MonoBehaviour
     {
         // Give players time to experience the game before the first optional offer.
         float initialDelay = Mathf.Max(60f, Random.Range(minInitialDelay, maxInitialDelay));
-        spawnRoutine = StartCoroutine(SpawnSequenceRoutine(initialDelay));
+        StartCoroutine(SpawnSequenceRoutine(initialDelay));
+    }
+
+    private void OnDestroy()
+    {
+        if (Instance == this) Instance = null;
     }
 
     private IEnumerator SpawnSequenceRoutine(float delay)
     {
-        yield return new WaitForSeconds(delay);
-
-        while (RewardedAdsManager.Instance == null || !RewardedAdsManager.Instance.IsReady)
-            yield return null;
-
-        SpawnRandomAd();
-
-        // Reklam izlenip yok edilene kadar bekle
-        while (currentSpawnedAd != null)
+        while (true)
         {
-            yield return null;
+            yield return new WaitForSeconds(delay);
+
+            while (RewardedAdsManager.Instance == null || !RewardedAdsManager.Instance.IsReady)
+                yield return null;
+
+            SpawnRandomAd();
+
+            // Reklam izlenip yok edilene kadar bekle
+            while (currentSpawnedAd != null)
+            {
+                yield return null;
+            }
+
+            // Reklam izlendi/silindi -> Rastgele sure sonra yeniden dogur
+            delay = Mathf.Max(90f, Random.Range(minRespawnTime, maxRespawnTime));
+            Debug.Log($"[AdSpawnManager] Reklam izlendi/silindi. Yeni reklam {delay:F1}s sonra dogacak.");
         }
-
-        // Reklam izlendi/silindi -> Rastgele sure sonra yeniden dogur
-        float respawnDelay = Mathf.Max(90f, Random.Range(minRespawnTime, maxRespawnTime));
-        Debug.Log($"[AdSpawnManager] Reklam izlendi/silindi. Yeni reklam {respawnDelay:F1}s sonra dogacak.");
-
-        spawnRoutine = StartCoroutine(SpawnSequenceRoutine(respawnDelay));
     }
 
     public GameObject SpawnRandomAd()

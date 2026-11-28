@@ -7,6 +7,10 @@ public class UIManager : MonoBehaviour
     public static UIManager Instance;
 
     [SerializeField] private TextMeshProUGUI moneyText;
+    [Tooltip("Bos birakilirsa moneyText'in yanindaki coin gorseli kullanilir.")]
+    [SerializeField] private Image coinIcon;
+    [Tooltip("Bos birakilirsa varsayilan ayarlarla olusturulur.")]
+    [SerializeField] private CoinFlyEffect coinFlyEffect;
 
     [SerializeField] private TextMeshProUGUI harvestDurationText;
     [SerializeField] private TextMeshProUGUI fruitIncomeText;
@@ -37,7 +41,28 @@ public class UIManager : MonoBehaviour
 
     private HarvestZone activeHarvestZone;
 
-    private void Awake() => Instance = this;
+    private int flyingMoney; // Eklendi ama coini henuz UI'a varmadi
+
+    private void Awake()
+    {
+        Instance = this;
+
+        if (coinFlyEffect == null) coinFlyEffect = GetComponent<CoinFlyEffect>();
+        if (coinFlyEffect == null) coinFlyEffect = gameObject.AddComponent<CoinFlyEffect>();
+        if (coinIcon == null) coinIcon = FindCoinIcon();
+    }
+
+    private Image FindCoinIcon()
+    {
+        if (moneyText == null || moneyText.transform.parent == null) return null;
+
+        foreach (Image image in moneyText.transform.parent.GetComponentsInChildren<Image>(true))
+        {
+            if (image.sprite != null && image.sprite.name.IndexOf("coin", System.StringComparison.OrdinalIgnoreCase) >= 0)
+                return image;
+        }
+        return null;
+    }
 
     private void Start()
     {
@@ -59,11 +84,28 @@ public class UIManager : MonoBehaviour
     {
         if (GameManager.Instance != null)
             GameManager.Instance.OnMoneyChanged -= UpdateMoneyDisplay;
+        if (Instance == this) Instance = null;
     }
 
     public void UpdateMoneyDisplay(int currentMoney)
     {
-        if (moneyText != null) moneyText.text = FormatUtility.FormatNumber(currentMoney);
+        // Havadaki coinlerin degeri, coin ikona varinca sayaca eklenir.
+        if (moneyText != null) moneyText.text = FormatUtility.FormatNumber(Mathf.Max(0, currentMoney - flyingMoney));
+    }
+
+    /// <summary>
+    /// Para eklenmeden hemen once cagrilir; coinleri kaynaktan coin ikonuna ucurur.
+    /// </summary>
+    public void PlayMoneyGain(Vector3 worldSource, int amount)
+    {
+        if (coinFlyEffect != null && coinFlyEffect.Play(worldSource, amount, coinIcon, OnCoinArrived))
+            flyingMoney += amount;
+    }
+
+    private void OnCoinArrived(int coinValue)
+    {
+        flyingMoney = Mathf.Max(0, flyingMoney - coinValue);
+        if (GameManager.Instance != null) UpdateMoneyDisplay(GameManager.Instance.PlayerMoney);
     }
 
     public void UpdateUpgradeUI(
@@ -84,13 +126,14 @@ public class UIManager : MonoBehaviour
         if (incomeCostText != null)
             incomeCostText.text = incomeLevel >= maxIncomeLevel ? "MAX" : FormatUtility.FormatNumber(incomeUpgradeCost);
 
-        bool speedMaxed = speedLevel >= maxSpeedLevel || currentHarvestDuration <= 0.2f;
+        // nextDuration alt sinirda kirpilir; daha fazla azalmiyorsa sinira ulasilmistir.
+        bool speedMaxed = speedLevel >= maxSpeedLevel || nextDuration >= currentHarvestDuration;
 
         if (harvestDurationText != null)
         {
             harvestDurationText.text = speedMaxed
                 ? $"{currentHarvestDuration:F1}s <color=#f1c40f>(MAX)</color>"
-                : $"{currentHarvestDuration}s-><color=#2ecc71>{nextDuration:F1}s</color>";
+                : $"{currentHarvestDuration:F1}s-><color=#2ecc71>{nextDuration:F1}s</color>";
         }
 
         if (speedLevelText != null)
@@ -140,63 +183,34 @@ public class UIManager : MonoBehaviour
         if (UpgradeManager.Instance != null) UpgradeManager.Instance.AddNewTree();
     }
 
-    public void UpdateSpeedBoostSlider(float remainingTime, float duration)
+    public void UpdateSpeedBoostSlider(float remainingTime, float duration) =>
+        UpdateBoostTimer(speedBoostSlider, speedBoostTimerText, remainingTime, duration);
+
+    public void UpdateIncomeBoostSlider(float remainingTime, float duration) =>
+        UpdateBoostTimer(incomeBoostSlider, incomeBoostTimerText, remainingTime, duration);
+
+    public void UpdateAdBoostSlider(float remainingTime, float duration, string label = "") =>
+        UpdateBoostTimer(adBoostSlider, adBoostTimerText, remainingTime, duration, label);
+
+    private static void UpdateBoostTimer(
+        Slider slider, TextMeshProUGUI timerText, float remainingTime, float duration, string label = "")
     {
-        float fill = duration > 0f ? Mathf.Clamp01(remainingTime / duration) : 0f;
         bool active = remainingTime > 0f;
 
-        if (speedBoostSlider != null)
+        if (slider != null)
         {
-            speedBoostSlider.gameObject.SetActive(active);
-            speedBoostSlider.minValue = 0f;
-            speedBoostSlider.maxValue = 1f;
-            speedBoostSlider.value = fill;
+            slider.gameObject.SetActive(active);
+            slider.minValue = 0f;
+            slider.maxValue = 1f;
+            slider.value = duration > 0f ? Mathf.Clamp01(remainingTime / duration) : 0f;
         }
 
-        if (speedBoostTimerText != null)
+        if (timerText != null)
         {
-            speedBoostTimerText.gameObject.SetActive(active);
-            speedBoostTimerText.text = active ? $"{Mathf.CeilToInt(remainingTime)}s" : "";
-        }
-    }
+            timerText.gameObject.SetActive(active);
 
-    public void UpdateIncomeBoostSlider(float remainingTime, float duration)
-    {
-        float fill = duration > 0f ? Mathf.Clamp01(remainingTime / duration) : 0f;
-        bool active = remainingTime > 0f;
-
-        if (incomeBoostSlider != null)
-        {
-            incomeBoostSlider.gameObject.SetActive(active);
-            incomeBoostSlider.minValue = 0f;
-            incomeBoostSlider.maxValue = 1f;
-            incomeBoostSlider.value = fill;
-        }
-
-        if (incomeBoostTimerText != null)
-        {
-            incomeBoostTimerText.gameObject.SetActive(active);
-            incomeBoostTimerText.text = active ? $"{Mathf.CeilToInt(remainingTime)}s" : "";
-        }
-    }
-
-    public void UpdateAdBoostSlider(float remainingTime, float duration, string label = "")
-    {
-        float fill = duration > 0f ? Mathf.Clamp01(remainingTime / duration) : 0f;
-        bool active = remainingTime > 0f;
-
-        if (adBoostSlider != null)
-        {
-            adBoostSlider.gameObject.SetActive(active);
-            adBoostSlider.minValue = 0f;
-            adBoostSlider.maxValue = 1f;
-            adBoostSlider.value = fill;
-        }
-
-        if (adBoostTimerText != null)
-        {
-            adBoostTimerText.gameObject.SetActive(active);
-            adBoostTimerText.text = active ? $"{label} {Mathf.CeilToInt(remainingTime)}s".Trim() : "";
+            string seconds = active ? FormatUtility.FormatSeconds(remainingTime) : "";
+            timerText.text = active && !string.IsNullOrWhiteSpace(label) ? $"{label} {seconds}".Trim() : seconds;
         }
     }
 }

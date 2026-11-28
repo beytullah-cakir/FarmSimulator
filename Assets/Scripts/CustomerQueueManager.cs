@@ -25,6 +25,14 @@ public class CustomerQueueManager : MonoBehaviour
 
     private void Start()
     {
+        customerPrefabs.RemoveAll(prefab => prefab == null);
+        if (customerPrefabs.Count == 0 || spawnPoint == null || exitPoint == null ||
+            firstQueueSpot == null || standInventory == null)
+        {
+            Debug.LogError("[CustomerQueueManager] Eksik referans var, musteri sistemi baslatilmadi.", this);
+            return;
+        }
+
         InitializeObjectPool();
         StartCoroutine(SpawnCustomerRoutine());
         StartCoroutine(PurchaseTickRoutine());
@@ -33,12 +41,16 @@ public class CustomerQueueManager : MonoBehaviour
     private void InitializeObjectPool()
     {
         for (int i = 0; i < initialPoolSize; i++)
-        {
-            GameObject npc = Instantiate(customerPrefabs[Random.Range(0, customerPrefabs.Count)]);
-            npc.SetActive(false);
-            npc.transform.SetParent(transform);
-            customerPool.Add(npc);
-        }
+            CreatePoolCustomer();
+    }
+
+    private GameObject CreatePoolCustomer()
+    {
+        GameObject npc = Instantiate(customerPrefabs[Random.Range(0, customerPrefabs.Count)]);
+        npc.SetActive(false);
+        npc.transform.SetParent(transform);
+        customerPool.Add(npc);
+        return npc;
     }
 
     private IEnumerator SpawnCustomerRoutine()
@@ -75,11 +87,7 @@ public class CustomerQueueManager : MonoBehaviour
             if (obj != null && !obj.activeSelf) return obj;
         }
 
-        GameObject npc = Instantiate(customerPrefabs[Random.Range(0, customerPrefabs.Count)]);
-        npc.SetActive(false);
-        npc.transform.SetParent(transform);
-        customerPool.Add(npc);
-        return npc;
+        return CreatePoolCustomer();
     }
 
     private Vector3 CalculateQueuePosition(int queueIndex) =>
@@ -106,9 +114,7 @@ public class CustomerQueueManager : MonoBehaviour
 
     public void OnCustomerServed(CustomerController servedCustomer)
     {
-        if (!activeQueue.Contains(servedCustomer)) return;
-
-        activeQueue.Remove(servedCustomer);
+        if (!activeQueue.Remove(servedCustomer)) return;
 
         servedCustomer.WalkTo(exitPoint.position, CustomerController.CustomerState.Leaving, () =>
         {
@@ -135,40 +141,31 @@ public class CustomerQueueManager : MonoBehaviour
 
             if (activeQueue.Count == 0) continue;
 
-            if (standInventory != null && standInventory.PlaceZone != null)
-            {
-                if (standInventory.PlaceZone.IsPlayerPlacing)
-                    continue;
-            }
+            if (standInventory.PlaceZone != null && standInventory.PlaceZone.IsPlayerPlacing)
+                continue;
 
             CustomerController activeController = activeQueue[0];
             if (activeController == null || activeController.GetCurrentState() != CustomerController.CustomerState.AtRegister)
                 continue;
 
             Customer currentCustomer = activeController.GetCustomerData();
-            var orderSnapshot = currentCustomer.GetOrder();
+            IReadOnlyList<FruitOrder> orders = currentCustomer.ActiveOrders;
 
-            foreach (var entry in orderSnapshot)
+            for (int i = 0; i < orders.Count; i++)
             {
-                FruitData requestedFruit = entry.Key;
-                int remaining = entry.Value;
-                if (remaining <= 0) continue;
+                FruitData requestedFruit = orders[i].Fruit;
+                if (orders[i].Amount <= 0) continue;
 
-                var standItem = standInventory.StoredItems.Find(item => item.fruit == requestedFruit);
-                if (standItem != null && standItem.amount > 0)
+                // RemoveFruit stand'da urun yoksa false doner.
+                if (!standInventory.RemoveFruit(requestedFruit, 1)) continue;
+
+                currentCustomer.DeliverFruit(requestedFruit, 1);
+
+                if (requestedFruit.FruitPrefab != null)
                 {
-                    if (standInventory.RemoveFruit(requestedFruit, 1))
-                    {
-                        currentCustomer.DeliverFruit(requestedFruit, 1);
-
-                        if (requestedFruit.FruitPrefab != null)
-                        {
-                            Vector3 spawnPos = standInventory.transform.position + Vector3.up * 1f;
-                            GameObject visualObj = Instantiate(requestedFruit.FruitPrefab, spawnPos, Quaternion.identity);
-                            if (visualObj != null)
-                                StartCoroutine(AnimateFruitToCustomerVisual(visualObj, currentCustomer));
-                        }
-                    }
+                    Vector3 spawnPos = standInventory.transform.position + Vector3.up * 1f;
+                    GameObject visualObj = Instantiate(requestedFruit.FruitPrefab, spawnPos, Quaternion.identity);
+                    StartCoroutine(AnimateFruitToCustomerVisual(visualObj, currentCustomer));
                 }
             }
         }
@@ -182,10 +179,10 @@ public class CustomerQueueManager : MonoBehaviour
         float arcHeight = 2.0f;
         float elapsed = 0f;
 
-        while (elapsed < flightDuration)
+        while (elapsed < flightDuration && fruitObj != null && customer != null)
         {
             elapsed += Time.deltaTime;
-            float t = elapsed / flightDuration;
+            float t = Mathf.Clamp01(elapsed / flightDuration);
 
             Vector3 targetPos = customer.transform.position + Vector3.up * 1f;
             Vector3 currentPos = Vector3.Lerp(startPos, targetPos, t);

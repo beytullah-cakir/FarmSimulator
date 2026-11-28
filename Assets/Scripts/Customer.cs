@@ -28,6 +28,8 @@ public class Customer : MonoBehaviour
         }
     }
 
+    public IReadOnlyList<FruitOrder> ActiveOrders => activeOrders;
+
     private void Awake()
     {
         if (overheadCanvas != null)
@@ -44,12 +46,17 @@ public class Customer : MonoBehaviour
     {
         activeOrders.Clear();
         totalOrderPrice = 0;
-        List<FruitData> activeFruits = GameManager.Instance.GetActiveFruits();
-        int maxTypes = Mathf.Clamp(maxFruitTypes, 0, activeFruits.Count);
-        int minTypes = Mathf.Clamp(minFruitTypes, 0, maxTypes);
+        // GetActiveFruits her cagrida yeni liste dondurur, dogrudan karistirilabilir.
+        List<FruitData> shuffled = GameManager.Instance != null
+            ? GameManager.Instance.GetActiveFruits()
+            : new List<FruitData>();
+
+        // Bos siparis hic tamamlanamaz ve kuyrugu kilitler: meyve varsa en az bir tur iste.
+        int leastTypes = Mathf.Min(1, shuffled.Count);
+        int maxTypes = Mathf.Clamp(maxFruitTypes, leastTypes, shuffled.Count);
+        int minTypes = Mathf.Clamp(minFruitTypes, leastTypes, maxTypes);
         int typesToRequest = Random.Range(minTypes, maxTypes + 1);
 
-        List<FruitData> shuffled = new List<FruitData>(activeFruits);
         for (int i = shuffled.Count - 1; i > 0; i--)
         {
             int j = Random.Range(0, i + 1);
@@ -59,7 +66,7 @@ public class Customer : MonoBehaviour
         for (int i = 0; i < typesToRequest; i++)
         {
             FruitData fruit = shuffled[i];
-            int qty = Random.Range(minQuantity, maxQuantity + 1);
+            int qty = Mathf.Max(1, Random.Range(minQuantity, maxQuantity + 1));
             activeOrders.Add(new FruitOrder { Fruit = fruit, Amount = qty });
             totalOrderPrice += fruit.BasePrice * qty;
         }
@@ -87,7 +94,8 @@ public class Customer : MonoBehaviour
             if (panelInstance != null)
             {
                 FruitUIElement uiElement = panelInstance.GetComponent<FruitUIElement>();
-                fruitUIElements[o.Fruit] = uiElement;
+                if (uiElement != null) fruitUIElements[o.Fruit] = uiElement;
+                else Destroy(panelInstance);
             }
         }
 
@@ -98,7 +106,7 @@ public class Customer : MonoBehaviour
     {
         if (IsOrderSatisfied)
         {
-            overheadCanvas.gameObject.SetActive(false);
+            SetCanvasActive(false);
             return;
         }
 
@@ -140,24 +148,15 @@ public class Customer : MonoBehaviour
         float multiplier = GameManager.Instance != null ? GameManager.Instance.IncomeMultiplier : 1f;
         int finalPrice = Mathf.RoundToInt(totalOrderPrice * multiplier);
 
-        GameManager.Instance.AddMoney(finalPrice);
+        if (GameManager.Instance != null) GameManager.Instance.AddMoney(finalPrice, transform.position + Vector3.up);
         AudioManager.Instance?.PlaySFX(AudioManager.Instance.cashPayment);
-        CustomerQueueManager.Instance.OnCustomerServed(GetComponent<CustomerController>());
+        if (CustomerQueueManager.Instance != null)
+            CustomerQueueManager.Instance.OnCustomerServed(GetComponent<CustomerController>());
     }
 
     public void SetCanvasActive(bool active)
     {
         if (overheadCanvas != null) overheadCanvas.gameObject.SetActive(active);
-    }
-
-    public Dictionary<FruitData, int> GetOrder()
-    {
-        Dictionary<FruitData, int> dict = new Dictionary<FruitData, int>();
-        foreach (var o in activeOrders)
-        {
-            if (o.Fruit != null) dict[o.Fruit] = o.Amount;
-        }
-        return dict;
     }
 }
 

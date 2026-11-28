@@ -16,7 +16,7 @@ public class PolyAsset : ScriptableObject
     /// </summary>
     protected virtual void Reset()
     {
-        string path = AssetDatabase.GetAssetPath(this.GetInstanceID());
+        string path = AssetDatabase.GetAssetPath(this);
         this.name = Path.GetFileNameWithoutExtension(path);
     }
 }

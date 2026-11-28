@@ -15,8 +15,9 @@ public class PlayerController : MonoBehaviour
     private Rigidbody rb;
     private PlayerInputActions playerInputActions;
     private Vector3 inputDirection;
-    private readonly int walkHash = Animator.StringToHash("Walking");
-    private readonly int runHash = Animator.StringToHash("Running");
+    private Transform cameraTransform;
+    private static readonly int walkHash = Animator.StringToHash("Walking");
+    private static readonly int runHash = Animator.StringToHash("Running");
 
     private float   baseSpeed;           // Baslangic hizi
     private Coroutine speedBoostRoutine; // Aktif boost coroutine
@@ -51,10 +52,16 @@ public class PlayerController : MonoBehaviour
         if (MobileJoystick.Instance != null && MobileJoystick.Instance.InputDirection.sqrMagnitude > 0.001f)
             inputVector = MobileJoystick.Instance.InputDirection;
 
-        if (Camera.main != null)
+        if (cameraTransform == null)
         {
-            Vector3 forward = Camera.main.transform.forward;
-            Vector3 right = Camera.main.transform.right;
+            Camera mainCamera = Camera.main;
+            if (mainCamera != null) cameraTransform = mainCamera.transform;
+        }
+
+        if (cameraTransform != null)
+        {
+            Vector3 forward = cameraTransform.forward;
+            Vector3 right = cameraTransform.right;
             forward.y = 0f;
             right.y = 0f;
             forward.Normalize();
@@ -77,7 +84,7 @@ public class PlayerController : MonoBehaviour
 
     private void MoveCharacter()
     {
-        if (inputDirection.magnitude < 0.1f) return;
+        if (inputDirection.sqrMagnitude < 0.01f) return;
 
         Vector3 movement = inputDirection * moveSpeed * Time.deltaTime;
         transform.position += new Vector3(movement.x, 0f, movement.z);
@@ -90,7 +97,7 @@ public class PlayerController : MonoBehaviour
     {
         if (animator == null) return;
 
-        bool isMoving = inputDirection.magnitude >= 0.1f;
+        bool isMoving = inputDirection.sqrMagnitude >= 0.01f;
         if (!isMoving)
         {
             animator.SetBool(walkHash, false);
@@ -134,25 +141,22 @@ public class PlayerController : MonoBehaviour
         moveSpeed = baseSpeed * multiplier;
         Debug.Log($"[PlayerController] Hiz boostu aktif: {moveSpeed} ({duration}s)");
 
+        if (speedBoostSlider != null)
+        {
+            speedBoostSlider.gameObject.SetActive(true);
+            speedBoostSlider.minValue = 0f;
+            speedBoostSlider.maxValue = 1f;
+        }
+
+        if (speedBoostTimerText != null) speedBoostTimerText.gameObject.SetActive(true);
+
         float remaining = duration;
         while (remaining > 0f)
         {
             remaining -= Time.deltaTime;
-            float fill = Mathf.Clamp01(remaining / duration);
 
-            if (speedBoostSlider != null)
-            {
-                speedBoostSlider.gameObject.SetActive(true);
-                speedBoostSlider.minValue = 0f;
-                speedBoostSlider.maxValue = 1f;
-                speedBoostSlider.value = fill;
-            }
-
-            if (speedBoostTimerText != null)
-            {
-                speedBoostTimerText.gameObject.SetActive(true);
-                speedBoostTimerText.text = $"{Mathf.CeilToInt(remaining)}s";
-            }
+            if (speedBoostSlider != null) speedBoostSlider.value = Mathf.Clamp01(remaining / duration);
+            if (speedBoostTimerText != null) speedBoostTimerText.text = FormatUtility.FormatSeconds(remaining);
 
             if (UIManager.Instance != null)
             {

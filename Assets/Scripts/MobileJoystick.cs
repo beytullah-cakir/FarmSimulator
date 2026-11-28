@@ -6,6 +6,10 @@ using UnityEngine.UI;
 public class JoystickTouchZone : Image
 {
     private MobileJoystick joystick;
+    private bool isProbing;
+    private PointerEventData probeEventData;
+    private EventSystem probeEventSystem;
+    private readonly List<RaycastResult> probeResults = new List<RaycastResult>();
 
     public void Setup(MobileJoystick owner)
     {
@@ -16,25 +20,36 @@ public class JoystickTouchZone : Image
 
     public override bool IsRaycastLocationValid(Vector2 screenPoint, Camera eventCamera)
     {
-        if (EventSystem.current == null) return true;
+        // Asagidaki ic raycast bu alani tekrar sorar; kendini sonuc disinda tut.
+        if (isProbing) return false;
 
-        raycastTarget = false;
+        EventSystem eventSystem = EventSystem.current;
+        if (eventSystem == null) return true;
 
-        PointerEventData eventData = new PointerEventData(EventSystem.current);
-        eventData.position = screenPoint;
+        if (probeEventData == null || probeEventSystem != eventSystem)
+        {
+            probeEventSystem = eventSystem;
+            probeEventData = new PointerEventData(eventSystem);
+        }
+        probeEventData.position = screenPoint;
 
-        List<RaycastResult> results = new List<RaycastResult>();
-        EventSystem.current.RaycastAll(eventData, results);
+        probeResults.Clear();
+        isProbing = true;
+        try { eventSystem.RaycastAll(probeEventData, probeResults); }
+        finally { isProbing = false; }
 
-        raycastTarget = true;
-
-        foreach (var result in results)
+        bool isFree = true;
+        foreach (var result in probeResults)
         {
             if (result.gameObject != gameObject &&
-                (joystick == null || (!result.gameObject.transform.IsChildOf(joystick.transform) && result.gameObject != joystick.gameObject)))
-                return false;
+                (joystick == null || !result.gameObject.transform.IsChildOf(joystick.transform)))
+            {
+                isFree = false;
+                break;
+            }
         }
-        return true;
+        probeResults.Clear();
+        return isFree;
     }
 }
 
@@ -48,6 +63,7 @@ public class MobileJoystick : MonoBehaviour, IPointerDownHandler, IDragHandler, 
 
     private Canvas canvas;
     private Camera uiCamera;
+    private int? activePointerId;
 
     public Vector2 InputDirection { get; private set; } = Vector2.zero;
 
@@ -92,6 +108,9 @@ public class MobileJoystick : MonoBehaviour, IPointerDownHandler, IDragHandler, 
     public void OnPointerDown(PointerEventData eventData)
     {
         if (background == null || handle == null) return;
+        // Ikinci parmak suruklenen joystick'i tasimasin.
+        if (activePointerId.HasValue) return;
+        activePointerId = eventData.pointerId;
 
         if (RectTransformUtility.ScreenPointToWorldPointInRectangle(
             background.parent as RectTransform, eventData.position, uiCamera, out Vector3 worldPoint))
@@ -105,6 +124,7 @@ public class MobileJoystick : MonoBehaviour, IPointerDownHandler, IDragHandler, 
 
     public void OnDrag(PointerEventData eventData)
     {
+        if (activePointerId != eventData.pointerId) return;
         if (background == null || handle == null || !background.gameObject.activeSelf) return;
 
         if (RectTransformUtility.ScreenPointToLocalPointInRectangle(
@@ -119,6 +139,15 @@ public class MobileJoystick : MonoBehaviour, IPointerDownHandler, IDragHandler, 
 
     public void OnPointerUp(PointerEventData eventData)
     {
+        if (activePointerId == eventData.pointerId) ResetJoystick();
+    }
+
+    // Surukleme sirasinda kapanirsa yon takili kalmasin.
+    private void OnDisable() => ResetJoystick();
+
+    private void ResetJoystick()
+    {
+        activePointerId = null;
         InputDirection = Vector2.zero;
         if (handle != null) handle.anchoredPosition = Vector2.zero;
         if (background != null) background.gameObject.SetActive(false);

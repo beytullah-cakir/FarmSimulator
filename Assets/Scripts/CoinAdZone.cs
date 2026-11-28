@@ -11,7 +11,7 @@ public class CoinAdZone : BaseAdZone
     protected override void GrantReward()
     {
         if (GameManager.Instance != null)
-            GameManager.Instance.AddMoney(coinReward);
+            GameManager.Instance.AddMoney(coinReward, transform.position + Vector3.up);
 
         Debug.Log($"[CoinAdZone] +{coinReward} coin verildi.");
     }
